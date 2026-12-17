@@ -167,28 +167,44 @@ static void deactivate(bool keepTerrainTarget)
     }
 }
 
+// The first entry from index on that is not a SET_POI or SET_HEAD (they change where the nose
+// points, not the track), or -1 when none is left
+static int skipHeadingOnlyEntries(int index, int last)
+{
+    while (index >= 0 && index <= last && index < NAV_MAX_WAYPOINTS) {
+        const navWaypointActions_e action = posControl.waypointList[index].action;
+        if (action != NAV_WP_ACTION_SET_POI && action != NAV_WP_ACTION_SET_HEAD) {
+            return index;
+        }
+        index++;
+    }
+    return -1;
+}
+
 // The waypoint the mission flies to after the active one, as the navigation controller works
-// it out for its own turns (getLocalPosNextWaypoint in navigation.c: a JUMP is followed to
-// its target, or stepped over once its count is used up). -1: there is none, or what comes
-// next is not a waypoint the aircraft flies to as a leg (RTH, the end of the mission)
+// it out for its own turns (getLocalPosNextWaypoint in navigation.c, as jb/poiturn changes it:
+// SET_POI and SET_HEAD are stepped over, a JUMP is followed to its target, or stepped over
+// once its count is used up). -1: there is none, or what comes next is not a waypoint the
+// aircraft flies to as a leg (RTH, the end of the mission)
 static int nextFlownWaypointIndex(const navWaypoint_t *wp)
 {
     const int last = posControl.startWpIndex + posControl.waypointCount - 1;
-    int index = posControl.activeWaypointIndex + 1;
-    if (wp->flag == NAV_WP_FLAG_LAST || index > last || index >= NAV_MAX_WAYPOINTS) {
+    if (wp->flag == NAV_WP_FLAG_LAST) {
+        return -1;
+    }
+    int index = skipHeadingOnlyEntries(posControl.activeWaypointIndex + 1, last);
+    if (index < 0) {
         return -1;
     }
 
     const navWaypoint_t *next = &posControl.waypointList[index];
     if (next->action == NAV_WP_ACTION_JUMP) {
         if (next->p3 != 0 || next->p2 == -1) {
-            index = next->p1 + posControl.startWpIndex;
-        } else if (index + 1 <= last && posControl.waypointList[index + 1].action != NAV_WP_ACTION_JUMP) {
-            index++;
+            index = skipHeadingOnlyEntries(next->p1 + posControl.startWpIndex, last);
         } else {
-            return -1;
+            index = skipHeadingOnlyEntries(index + 1, last);
         }
-        if (index < 0 || index > last || index >= NAV_MAX_WAYPOINTS) {
+        if (index < 0 || posControl.waypointList[index].action == NAV_WP_ACTION_JUMP) {
             return -1;
         }
     }
