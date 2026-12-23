@@ -40,7 +40,9 @@
  *   bits 13-14  terrain mode: 0 off, 1 floor, 2 follow (3 reads as off)
  *
  * Bits 0-4 are stock (altitude datum, user actions). Bit 5 is left free for
- * upstream and bit 15 is the sign bit of the int16.
+ * upstream. Bit 15 is the Configurator's AGL mark (MWNP.P3.AGL_ASSIGNED); no
+ * firmware code reads it. A marked P3 is a negative int16, so read P3 bits
+ * with a mask on the uint16, never with a sign or range test.
  *
  *   floor   the stock altitude path, except that the target never drops
  *           below (terrain + minimum + margin)
